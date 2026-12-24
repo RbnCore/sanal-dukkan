@@ -117,7 +117,7 @@
   }
 
   // Small objects: far away show a short text (or nothing), close up the full one.
-  var NEAR = 2.3;
+  var NEAR = 2.3, TAG_NEAR = 1.6;   // TAG_NEAR: cable names
   function whenNear(entry, farText) {
     entry.full = entry.el.textContent;
     entry.far = farText;
@@ -972,7 +972,7 @@
         g.add(pin);
       });
     },
-    router: function (g, o) {   // flat black box, four antennas, status lights, adapter cord
+    router: function (g, o) {   // flat black box, four antennas, status lights
       var w = o.w, d = o.d, h = o.h, front = d / 2, black = '#1d2023';
       box(g, w, h, d, 0, 0, 0, black);
       box(g, w * 0.9, 0.004, 0.002, 0, h * 0.62, front + 0.001, '#3a3f43', true);
@@ -981,15 +981,15 @@
       });
       var green = new THREE.MeshBasicMaterial({ color: '#39e66a' });
       for (var i = 0; i < 4; i++) box(g, 0.008, 0.005, 0.002, -0.045 + i * 0.03, h * 0.28, front + 0.001, green, true);
-      var s = o.socket;
-      if (!s || !num(s.y) || !num(s.height)) return;
-      var sx = o.y - s.y, sy = s.height - o.elevation, back = -d / 2;   // left wall: +x = towards the table
-      box(g, 0.08, 0.08, 0.012, sx, sy - 0.04, back + 0.006, '#f7f7f4');          // wall outlet
-      box(g, 0.045, 0.055, 0.035, sx, sy - 0.028, back + 0.029, black);            // power adapter
-      var curve = new THREE.CatmullRomCurve3([new THREE.Vector3(sx, sy - 0.028, back + 0.03),
-        new THREE.Vector3(sx * 0.6, sy - 0.07, back + 0.02), new THREE.Vector3(w / 2 - 0.04, -0.04, back + 0.02),
-        new THREE.Vector3(w / 2 - 0.04, 0.005, 0)]);
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.004, 8), mat(black)));
+    },
+    'wall-socket': function (g, o) {   // surface box, one socket, optionally an adapter in it
+      var w = o.w, d = o.d, h = o.h, front = d / 2;
+      box(g, w, h, d, 0, 0, 0, '#eceee9');
+      var ring = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.32, w * 0.32, 0.003, 24), mat('#9aa19d'));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, h / 2, front);
+      g.add(ring);
+      if (o.adapter) box(g, 0.05, 0.045, 0.025, 0, h / 2 - 0.0225, front + 0.0125, '#1d2023');
     },
     'power-strip': function (g, o) {   // six sockets, its own wall outlet and a short cord
       var w = o.w, d = o.d, h = o.h, front = d / 2;
@@ -1752,6 +1752,148 @@
   // A surface cable duct along straight runs; points are [x, y, height] of its centre line.
   var ductLength = 0;
   function fmtCm(m) { return String(Math.round(m * 1000) / 10).replace('.', ','); }
+  // Distances along a duct. Each segment: tangent t, outward normal n, across b = n × t.
+  function ductPath(pts) {
+    var segments = [], total = 0;
+    pts.slice(1).forEach(function (p, i) {
+      var a = new THREE.Vector3(pts[i][0], pts[i][2], pts[i][1]), e = new THREE.Vector3(p[0], p[2], p[1]);
+      var t = e.clone().sub(a), len = t.length();
+      t.normalize();
+      // runs on a left or right wall stick out along x, runs on a top or bottom wall along z
+      var n = Math.abs(t.x) > 0.5 || (Math.abs(t.y) > 0.5 && a.x >= a.z)
+        ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+      segments.push({ a: a, t: t, n: n, b: new THREE.Vector3().crossVectors(n, t), s0: total, s1: total + len });
+      total += len;
+    });
+    function segment(s) {
+      for (var i = 0; i < segments.length - 1; i++) if (s <= segments[i].s1) return segments[i];
+      return segments[segments.length - 1];
+    }
+    return {
+      segments: segments, length: total, segment: segment,
+      at: function (s) { var g = segment(s); return g.a.clone().addScaledVector(g.t, s - g.s0); },
+      // the stretch from s0 to s1 as corner points, each with the vector for one unit across
+      stretch: function (s0, s1) {
+        var list = [{ p: this.at(s0), m: segment(s0 + 1e-6).b.clone() }];
+        segments.forEach(function (g, i) {
+          if (g.s1 <= s0 + 1e-6 || g.s1 >= s1 - 1e-6 || i === segments.length - 1) return;
+          var next = segments[i + 1], k = 1 + g.b.dot(next.b);
+          list.push({ p: next.a.clone(), m: g.b.clone().add(next.b).divideScalar(k || 1) });
+        });
+        list.push({ p: this.at(s1), m: segment(s1 - 1e-6).b.clone() });
+        return list;
+      }
+    };
+  }
+
+  // A bar following part of a duct: across from u0 to u1, out from the wall from d0 to d1
+  // (both measured from the duct's centre line).
+  function ductBar(run, s0, s1, u0, u1, d0, d1, material) {
+    if (s1 - s0 < 1e-4) return;
+    var line = run.stretch(s0, s1), n = run.segment(s0 + 1e-6).n, pos = [];
+    function corner(k, u, d) { return line[k].p.clone().addScaledVector(line[k].m, u).addScaledVector(n, d); }
+    function quad(a, b, c, d, out) {
+      var normal = b.clone().sub(a).cross(c.clone().sub(a));
+      var list = normal.dot(out) < 0 ? [a, c, b, a, d, c] : [a, b, c, a, c, d];
+      list.forEach(function (p) { pos.push(p.x, p.y, p.z); });
+    }
+    for (var k = 0; k < line.length - 1; k++) {
+      var t = line[k + 1].p.clone().sub(line[k].p).normalize(), b = new THREE.Vector3().crossVectors(n, t);
+      var A = [corner(k, u0, d0), corner(k, u1, d0), corner(k, u1, d1), corner(k, u0, d1)];
+      var B = [corner(k + 1, u0, d0), corner(k + 1, u1, d0), corner(k + 1, u1, d1), corner(k + 1, u0, d1)];
+      quad(A[3], A[2], B[2], B[3], n);
+      quad(A[0], A[1], B[1], B[0], n.clone().negate());
+      quad(A[1], A[2], B[2], B[1], b);
+      quad(A[0], A[3], B[3], B[0], b.clone().negate());
+      if (k === 0) quad(A[0], A[1], A[2], A[3], t.clone().negate());
+      if (k === line.length - 2) quad(B[0], B[1], B[2], B[3], t);
+    }
+    var geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geometry.computeVertexNormals();
+    var mesh = new THREE.Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+
+  // U channel without its cover: base, two sides, the dividing wall and the cut cover edge.
+  function openDuct(o, run, r, cw, cd, lip) {
+    var wall = cw > 0.03 ? 0.0015 : 0.0007, half = cw / 2, back = -cd / 2, front = cd / 2;
+    var end = r.to + lip, shell = mat('#fdfdfb'), base = mat('#e4e7e5');
+    function broken(from, to) {   // the stretch without the gaps where a duct comes in
+      return (o.inlets || []).reduce(function (list, k) {
+        return [].concat.apply([], list.map(function (c) {
+          return [[c[0], Math.min(c[1], k.at - k.width / 2)], [Math.max(c[0], k.at + k.width / 2), c[1]]];
+        }));
+      }, [[from, to]]);
+    }
+    ductBar(run, r.from, end, -half, half, back, back + wall, base);
+    ductBar(run, r.from, end, half - wall, half, back, front, shell);
+    broken(r.from, end).forEach(function (c) {
+      ductBar(run, c[0], c[1], -half, -half + wall, back, front, shell);
+      if (o.compartments === 2) ductBar(run, c[0], c[1], -0.0006, 0.0006, back, front - 0.002, shell);
+    });
+    if (lip) {
+      ductBar(run, r.to, end, -half, half, front - wall, front, shell);
+      ductBar(run, r.to - 0.002, r.to, -half, half, front - wall - 0.0004, front + 0.0004, mat('#8b9295'));
+    }
+  }
+
+  // One wire in the open ducts, its bends rounded; it disappears under the cover.
+  function ductCable(run, c, open, lip) {
+    if (!open.length) return;
+    var r = c.diameter / 2, x = 0.0016 + r, to = open[0].to + lip + 0.02;
+    var line = (c.lead || []).map(function (p) {
+      return { p: new THREE.Vector3(p[0], p[2], p[1]), radius: p[3] };
+    });
+    if (!c.lead || c.join !== undefined) {
+      run.stretch(c.lead ? c.join : 0, to).forEach(function (k, i, list) {
+        var q = k.p.clone().addScaledVector(k.m, c.offset);
+        q.x = x;
+        // concentric bends: the wire outside of the duct's centre line gets the wider radius
+        var radius = 0.026;
+        if (i > 0 && i < list.length - 1) {
+          var t0 = k.p.clone().sub(list[i - 1].p).normalize(), t1 = list[i + 1].p.clone().sub(k.p).normalize();
+          radius += c.offset * (k.m.dot(t0) - k.m.dot(t1)) / 2;
+        }
+        line.push({ p: q, radius: radius });
+      });
+      if (!c.lead) line[0].p.addScaledVector(run.segments[0].t, -0.03);   // into the fuse box
+    }
+    var curve = new THREE.CurvePath(), from = line[0].p;
+    for (var j = 1; j < line.length - 1; j++) {
+      var p = line[j].p, t0 = p.clone().sub(line[j - 1].p), t1 = line[j + 1].p.clone().sub(p);
+      var before = t0.length(), after = t1.length();
+      t0.normalize(); t1.normalize();
+      if (t0.dot(t1) > 0.999) continue;
+      var bend = Math.min(line[j].radius || 0.012, before * 0.5, after * 0.5);
+      var inside = p.clone().addScaledVector(t0, -bend), outside = p.clone().addScaledVector(t1, bend);
+      curve.add(new THREE.LineCurve3(from, inside));
+      curve.add(new THREE.QuadraticBezierCurve3(inside, p, outside));
+      from = outside;
+    }
+    curve.add(new THREE.LineCurve3(from, line[line.length - 1].p));
+    var total = curve.getLength(), material = mat(c.color);
+    if (c.stripe) {
+      var canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 64;
+      var paint = canvas.getContext('2d');
+      paint.fillStyle = c.color; paint.fillRect(0, 0, 64, 64);
+      paint.fillStyle = c.stripe;
+      for (var v = 0; v < 64; v++) for (var u = 0; u < 64; u++) if ((u + 2 * v) % 64 < 26) paint.fillRect(u, v, 1, 1);
+      var map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(total / 0.018, 1);
+      map.anisotropy = 8;
+      material = new THREE.MeshLambertMaterial({ map: map });
+    }
+    var wire = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.ceil(total / 0.002), r, 10), material);
+    wire.receiveShadow = true;
+    scene.add(wire);
+    if (c.label && c.tag) label(c.label, c.tag[0], c.tag[2], c.tag[1], 'tag', 5);   // close up only
+  }
+
   function addDuct(o) {
     var pts = o.points;
     if (!Array.isArray(pts) || pts.length < 2 || !pts.every(function (p) {
@@ -1760,32 +1902,47 @@
     var white = mat('#fdfdfb'), length = 0;
     var cw = o.width > 0 ? o.width : 0.04, cd = o.depth > 0 ? o.depth : 0.02;
     var seen = new THREE.MeshBasicMaterial({ color: '#12a59a', depthTest: false, transparent: true });
+    var run = ductPath(pts);
+    length = run.length;
+    var lip = 0.05;   // cover edge running on over the open end, so the wires pass under it
+    var open = (o.open || []).map(function (r) {
+      return { from: Math.max(0, r.from), to: Math.min(length, r.to) };
+    }).filter(function (r) { return r.to > r.from; });
     pts.slice(1).forEach(function (b, i) {
       var a = pts[i], dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]), dh = Math.abs(b[2] - a[2]);
-      length += Math.hypot(dx, dy, dh);
-      var flat = dx + dy > 1e-6;
+      var flat = dx + dy > 1e-6, g = run.segments[i];
       // cw = width on the surface, cd = how far it sticks out; "side" = which horizontal axis is out
       var side = flat ? (dx > dy ? 'y' : 'x') : (a[0] < a[1] ? 'x' : 'y');
-      var s = !flat ? (side === 'x' ? [cd, dh + 0.02, cw] : [cw, dh + 0.02, cd])
-        : side === 'y' ? [dx + cd, cw, cd] : [cd, cw, dy + cd];
-      var x = (a[0] + b[0]) / 2, h = (a[2] + b[2]) / 2, y = (a[1] + b[1]) / 2;
-      var m = box(scene, s[0], s[1], s[2], x, h - s[1] / 2, y, white);
-      if (o.estimated) { m.updateMatrixWorld(true); estimatedOutline(m); }
-      if (o.compartments === 2) {   // the dividing line along the middle of the cover
-        var line = side === 'x' ? [0.001, flat ? 0.004 : s[1], flat ? s[2] : 0.004]
-          : [flat ? s[0] : 0.004, flat ? 0.004 : s[1], 0.001];
-        var out = cd / 2 + 0.0005;
-        box(scene, line[0], line[1], line[2], x + (side === 'x' ? out : 0), h - line[1] / 2,
-          y + (side === 'y' ? out : 0), '#9aa0a3', true);
-      }
+      var closed = [[g.s0, g.s1]];
+      open.forEach(function (r) {
+        var end = r.to + (r.to < length ? lip : 0);
+        closed = [].concat.apply([], closed.map(function (c) {
+          return [[c[0], Math.min(c[1], r.from)], [Math.max(c[0], end), c[1]]]
+            .filter(function (p) { return p[1] - p[0] > 1e-4; });
+        }));
+      });
+      closed.forEach(function (c) {
+        var p = run.at(c[0]), q = run.at(c[1]);   // overlap the neighbours only at true corners
+        var head = Math.abs(c[0] - g.s0) < 1e-6 ? 1 : 0, tail = Math.abs(c[1] - g.s1) < 1e-6 ? 1 : 0;
+        var extra = flat ? cd / 2 : 0.01;
+        var total = c[1] - c[0] + extra * (head + tail), shift = extra * (tail - head) / 2;
+        var x = (p.x + q.x) / 2 + g.t.x * shift, h = (p.y + q.y) / 2 + g.t.y * shift,
+          y = (p.z + q.z) / 2 + g.t.z * shift;
+        var s = !flat ? (side === 'x' ? [cd, total, cw] : [cw, total, cd])
+          : side === 'y' ? [total, cw, cd] : [cd, cw, total];
+        var m = box(scene, s[0], s[1], s[2], x, h - s[1] / 2, y, white);
+        if (o.estimated) { m.updateMatrixWorld(true); estimatedOutline(m); }
+      });
       if (flat) {   // stays readable from above, also under the table and the shelf
         var mark = new THREE.Mesh(new THREE.BoxGeometry(dx > dy ? dx + 0.035 : 0.035, 0.004,
           dx > dy ? 0.035 : dy + 0.035), seen);
-        mark.position.set(x, h, y);
+        mark.position.set((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2);
         mark.renderOrder = 5;
         topMarks.add(mark);
       }
     });
+    open.forEach(function (r) { openDuct(o, run, r, cw, cd, r.to < length ? lip : 0); });
+    (o.cables || []).forEach(function (c) { ductCable(run, c, open, lip); });
     var name = o.label || o.id, est = !!o.estimated;
     var text = name + ' ' + (est ? '≈ ' : '') + fmtCm(cw) + ' × ' + fmtCm(cd) + ' cm · güzergâh ' + size(length, est);
     // one label on the wall run and one under the table; a short duct gets a single one
@@ -2396,7 +2553,8 @@
     var wanted = [];
     labels.forEach(function (l) {
       var on = (l.kind === 'dim' && showDims) || (l.kind === 'est' && showEst) ||
-        (l.kind === 'name' && mode === 'top' && !showDims && !showEst);
+        (l.kind === 'name' && mode === 'top' && !showDims && !showEst) ||
+        (l.kind === 'tag' && mode === 'walk' && camera.position.distanceTo(l.pos) < TAG_NEAR);
       if (on && l.full !== undefined) {
         var text = camera.position.distanceTo(l.pos) < NEAR ? l.full
           : mode === 'top' && l.kind === 'dim' ? '' : l.far;   // the plan would get crowded

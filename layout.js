@@ -18,7 +18,10 @@
  * cornice: foam moulding where walls meet the ceiling; path = closed list of [x, y] wall
  *   corners, clockwise in the plan; size = its height and how far it sticks out.
  * cable-duct: no x/y/w/d/h but points = [x, y, height] along its centre line, straight runs.
- *   width, depth (default 0.04 × 0.02), compartments: 2 draws the dividing line.
+ *   width, depth (default 0.04 × 0.02), compartments: 2 = a dividing wall inside.
+ *   open = [{ from, to }] metres along the duct without cover (left or right wall runs);
+ *   inlets = [{ at, width }] gaps where another duct comes in;
+ *   cables = [{ color, stripe, offset, diameter, label, tag, lead, join }].
  * curtain: two cloth panels on a rail; w along the wall, from elevation up to elevation + h.
  *   The "Perde" button (key P) opens and closes it; closed, it also shuts the sunlight out.
  * sizeKnown: true on an estimated item = its size is measured, only its place is not.
@@ -29,8 +32,8 @@
  *   ceiling = suspended slat ceiling of this room only: { label, height, color, slat (width),
  *   along: 'x' | 'y' (direction of the slats), spotColor, spots: [{ x, y }] (recessed) }.
  * cork-board: framed cork board on a wall with a few blank notes; h = height, elevation = underside.
- * router: wireless router flat on a wall with antennas; socket = { y, height } of its adapter's
- *   wall outlet on the left wall.
+ * router: wireless router flat on a wall with antennas; its cables come from the duct under it.
+ * wall-socket: single surface socket; adapter: true = a small black power adapter plugged in.
  * pegboard: printed wall tiles. tile = tile size (columns and rows follow from w and h),
  *   cutouts = [{ x, height, w, h }] openings (centre x, underside), accessories =
  *   [{ type, x (plan), height, color, tool }]: 'screwdriver-rack' (height = the rack),
@@ -132,6 +135,18 @@ window.LAYOUT = (function () {
   var FUSE_H = 0.45;
   var FUSE_D = 0.10;         // how far it sticks out from the wall
 
+  // Router on the left wall, just above the fuse box and to the table side of its duct. A short
+  // duct runs under it from the fuse box's duct to a single surface socket, so no cable hangs.
+  var BRANCH_HEIGHT = FUSE_BOTTOM + FUSE_H + 0.04;      // centre of the short duct
+  var BRANCH_WIDTH = 0.04;
+  var ROUTER_Y = FUSE_Y - 0.20;                         // centre from the top wall
+  var ROUTER_W = 0.26;
+  var ROUTER_H = 0.14;
+  var ROUTER_D = 0.04;
+  var ROUTER_BOTTOM = BRANCH_HEIGHT + BRANCH_WIDTH / 2; // sits on the short duct
+  var SOCKET_Y = FUSE_Y - 0.44;                         // the router's own socket
+  var SOCKET_SIZE = 0.07;
+
   // Power: a new line from the fuse box to three separate wall outlets under and above
   // the table, each feeding one 6-way strip. All positions are estimated.
   var CORNICE_SIZE = 0.08;     // foam cornice under the ceiling: height and depth (estimated)
@@ -155,6 +170,53 @@ window.LAYOUT = (function () {
     [TEST_OUTLET_X, 0.01, OUTLET_TEST - 0.04]
   ];
 
+  var BRANCH_END = SOCKET_Y + SOCKET_SIZE / 2 + 0.001;
+  var BRANCH_POINTS = [[0.0075, FUSE_Y - 0.02, BRANCH_HEIGHT], [0.0075, BRANCH_END, BRANCH_HEIGHT]];
+  // The fuse box duct is left without its cover from the box up, round the corner and 0.60 m
+  // on towards the table, so that the cables show. Distances are metres along the duct.
+  var DUCT_UP = DUCT_HIGH - (FUSE_BOTTOM + FUSE_H);
+  var DUCT_OPEN = [{ from: 0, to: DUCT_UP + 0.60 }];
+
+  // Cables in the open ducts. offset = across the fuse box duct from its divider (+ power side,
+  // - network side, towards the table). lead = corner points [x, y, height, bend radius] run
+  // before the duct part; join = where the cable then follows the fuse box duct (no join = it
+  // ends with the lead). Diameters are slightly larger than real so the wires can be told apart.
+  function wireX(diameter) { return 0.0016 + diameter / 2; }   // lying on the duct's base
+  function tap(color, offset, across, bend, extra) {   // power for the router's socket
+    var x = wireX(0.0044), front = x + 0.0048, z = FUSE_Y + offset, from = BRANCH_HEIGHT - 0.036;
+    return Object.assign({ color: color, offset: offset, diameter: 0.0044, lead: [
+      [x, z, from], [front, z, from + 0.01, 0.006], [front, z, BRANCH_HEIGHT + across, bend],
+      [front, BRANCH_END - 0.012, BRANCH_HEIGHT + across]] }, extra);
+  }
+  function net(color, offset, across, routerY, bendDown, bendUp) {   // Cat6 from the router
+    var x = wireX(0.0064), h = BRANCH_HEIGHT + across;
+    return { color: color, offset: offset, diameter: 0.0064,
+      lead: [[x, routerY, ROUTER_BOTTOM + 0.012], [x, routerY, h, bendDown],
+        [x, FUSE_Y + offset, h, bendUp]],
+      join: h - (FUSE_BOTTOM + FUSE_H) + 0.04 };
+  }
+  var FEED_X = wireX(0.003), FEED_Y = ROUTER_Y - 0.08;
+  var DUCT_CABLES = [
+    { label: 'Faz (kahverengi)', color: '#8a4418', offset: 0.0143, diameter: 0.0044,
+      tag: [0.03, FUSE_Y + 0.07, 2.58] },
+    { label: 'Nötr (mavi)', color: '#1565d8', offset: 0.0095, diameter: 0.0044,
+      tag: [0.03, FUSE_Y + 0.07, 2.49] },
+    { label: 'Toprak (sarı-yeşil)', color: '#f6d40f', stripe: '#1f9a3a', offset: 0.0047, diameter: 0.0044,
+      tag: [0.03, FUSE_Y + 0.07, 2.40] },
+    tap('#8a4418', 0.0143, -0.0047, 0.018, { label: 'Priz – router', tag: [0.04, SOCKET_Y - 0.02, 2.31] }),
+    tap('#1565d8', 0.0095, -0.0095, 0.014),
+    tap('#f6d40f', 0.0047, -0.0143, 0.01, { stripe: '#1f9a3a' }),
+    Object.assign(net('#f4791f', -0.0059, 0.0082, ROUTER_Y + 0.02, 0.022, 0.02),
+      { label: 'İnternet – Cat6 (2 adet)', tag: [0.03, ROUTER_Y - 0.40, 2.62] }),
+    net('#10b4b0', -0.013, 0.0152, ROUTER_Y + 0.036, 0.012, 0.012),
+    // the adapter's low-voltage lead: a short taut run into the duct, then up into the router
+    { label: 'Router beslemesi', color: '#141619', offset: 0, diameter: 0.003,
+      tag: [0.04, FUSE_Y - 0.33, 2.17],
+      lead: [[0.034, SOCKET_Y + 0.022, BRANCH_HEIGHT + 0.003],
+        [FEED_X, BRANCH_END + 0.008, BRANCH_HEIGHT + 0.003, 0.008],
+        [FEED_X, FEED_Y, BRANCH_HEIGHT + 0.003, 0.012], [FEED_X, FEED_Y, ROUTER_BOTTOM + 0.012]] }
+  ];
+
   var TEST_MONITOR = { id: 'test-monitor', type: 'monitor', mount: 'wall', label: 'Test monitörü',
     x: 3.95, y: 0.03, elevation: 1.20, w: 0.61, d: 0.06, h: 0.36, estimated: true };
 
@@ -167,13 +229,6 @@ window.LAYOUT = (function () {
   var PEG_TOP = 2.00;        // below the shelf brackets (they reach down to about 2.09)
   var PEG_COLUMNS = Math.floor((PEG_RIGHT - PEG_LEFT) / TILE + 1e-6);
   var PEG_ROWS = Math.floor((PEG_TOP - PEG_BOTTOM) / TILE + 1e-6);
-
-  // Router on the left wall, on the table side of the fuse box, centred on it in height.
-  var ROUTER_Y = 5.69;       // centre from the top wall: leaves 0.30 to the fuse box
-  var ROUTER_W = 0.26;
-  var ROUTER_H = 0.14;
-  var ROUTER_D = 0.04;
-  var ROUTER_BOTTOM = FUSE_BOTTOM + FUSE_H / 2 - ROUTER_H / 2;
 
   // Air conditioner on the right wall (rotation 90: its front faces left).
   // AC_FROM_TOP_WALL is an estimate, still to be measured: change only this number.
@@ -265,11 +320,15 @@ window.LAYOUT = (function () {
           [0, LENGTH], [0, COLUMN_D], [COLUMN_W, COLUMN_D]] },
       // Two compartments: power in one, the network cable in the other.
       { id: 'cable-duct', type: 'cable-duct', label: 'Kablo kanalı (bölmeli)', points: DUCT_POINTS,
-        compartments: 2, estimated: true },
-      // Thin duct for the network cable, from the router up into the main duct.
-      { id: 'net-duct', type: 'cable-duct', label: 'İnternet kablosu kanalı', width: 0.015,
-        depth: 0.01, estimated: true,
-        points: [[0.005, ROUTER_Y, ROUTER_BOTTOM + ROUTER_H], [0.005, ROUTER_Y, DUCT_HIGH]] },
+        compartments: 2, open: DUCT_OPEN, cables: DUCT_CABLES, estimated: true,
+        inlets: [{ at: BRANCH_HEIGHT - (FUSE_BOTTOM + FUSE_H), width: BRANCH_WIDTH - 0.0014 }] },
+      // Short duct under the router: socket power below the divider, network and feed above.
+      { id: 'router-duct', type: 'cable-duct', label: 'Router dal kanalı', width: BRANCH_WIDTH,
+        depth: 0.015, compartments: 2, estimated: true, open: [{ from: 0, to: 9 }],
+        points: BRANCH_POINTS },
+      { id: 'router-socket', type: 'wall-socket', label: 'Priz – router', x: 0.015, y: SOCKET_Y,
+        elevation: BRANCH_HEIGHT - SOCKET_SIZE / 2, w: SOCKET_SIZE, d: 0.03, h: SOCKET_SIZE,
+        rotation: 270, adapter: true, walkThrough: true, quiet: true, estimated: true },
       { id: 'kitchen', type: 'kitchen', label: 'Mutfak tezgâhı',
         x: (BATH_X + WIDTH) / 2, y: (WINDOW_END + BATH_Y) / 2, elevation: 0,
         w: WIDTH - BATH_X, d: BATH_Y - WINDOW_END, h: COUNTER_HEIGHT, rotation: 180,
@@ -343,7 +402,6 @@ window.LAYOUT = (function () {
 
       { id: 'router', type: 'router', label: 'Router (TP-Link AX12)', x: ROUTER_D / 2, y: ROUTER_Y,
         elevation: ROUTER_BOTTOM, w: ROUTER_W, d: ROUTER_D, h: ROUTER_H, rotation: 270,
-        socket: { y: ROUTER_Y - 0.22, height: ROUTER_BOTTOM - 0.16 },
         walkThrough: true, quiet: true, estimated: true },
 
       { id: 'washbasin', type: 'washbasin', label: 'Lavabo', x: BASIN_X, y: BATH_IN_Y + BASIN_D / 2,
