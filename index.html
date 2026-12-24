@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Sanal Dükkân</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe6e8;
+    font-family: "Segoe UI", system-ui, sans-serif; color: #1f2a2a; }
+  canvas { display: block; touch-action: none; outline: none; }
+  #toolbar { position: fixed; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 8px;
+    z-index: 5; max-width: calc(100% - 24px); }
+  button { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+    border: 1px solid #0f3f3e; background: rgba(255,255,255,.93); color: #0f3f3e; }
+  button.on { background: #0f3f3e; color: #fff; }
+  #hint { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 4;
+    background: rgba(15,63,62,.9); color: #fff; padding: 7px 14px; border-radius: 8px;
+    font-size: 13px; text-align: center; width: max-content; max-width: 90%; pointer-events: none; }
+  #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+  .label { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px;
+    padding: 2px 7px; border-radius: 5px; background: rgba(255,255,255,.93);
+    border: 1px solid #0f3f3e; color: #0f3f3e; }
+  .label.name { font-weight: 600; }
+  .label.est { background: #fff1dc; border: 2px solid #c2620e; color: #6b3300; }
+  #joystick { position: fixed; left: 24px; bottom: 60px; width: 120px; height: 120px; display: none;
+    border-radius: 50%; background: rgba(15,63,62,.18); border: 2px solid rgba(15,63,62,.6);
+    z-index: 4; touch-action: none; }
+  #knob { position: absolute; left: 36px; top: 36px; width: 48px; height: 48px; border-radius: 50%;
+    background: #0f3f3e; opacity: .85; }
+  #message { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; font-size: 18px; background: #f3eee4; z-index: 10; }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <button id="btn-walk" type="button">İçinde gez</button>
+  <button id="btn-top" type="button">Üstten bak</button>
+  <button id="btn-dims" type="button">Ölçüleri göster</button>
+  <button id="btn-est" type="button">Tahminileri göster</button>
+  <button id="btn-led" type="button" hidden>LED: açık</button>
+  <button id="btn-crouch" type="button">Eğil (N)</button>
+  <button id="btn-curtain" type="button" hidden>Perde: açık (P)</button>
+</div>
+<div id="labels"></div>
+<div id="joystick"><div id="knob"></div></div>
+<div id="hint"></div>
+<div id="message"></div>
+<noscript>Bu sayfa için JavaScript açık olmalı.</noscript>
+<script src="vendor/three.min.js"></script>
+<script src="layout.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
