@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Sanal Dükkân</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="favicon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!-- browsers refuse a manifest over file://, so it is linked on a server only -->
+<script>if (location.protocol.indexOf('http') === 0) document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="site.webmanifest">');</script>
+<meta name="theme-color" content="#0f3f3e">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe6e8;
     font-family: "Segoe UI", system-ui, sans-serif; color: #1f2a2a; }
