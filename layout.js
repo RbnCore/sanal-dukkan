@@ -190,6 +190,16 @@ window.LAYOUT = (function () {
   var TABLE_DEPTH = 0.75;
   var TABLE_HEIGHT = 0.75;
   var MAT = 0.006;           // thickness of the antistatic mat
+  // 3D printers: first one's centre, shared size, free space between them (bed travel and hands).
+  var PRINTER_X = 0.35, PRINTER_Y = 0.36, PRINTER_W = 0.40, PRINTER_D = 0.40, PRINTER_H = 0.46;
+  var PRINTER_GAP = 0.18;
+  var DESK_X = 2.02;         // monitor, keyboard and chair stand in one line
+  var DESK_MONITOR_H = 0.43; // with its stand
+  var PC_WALL_GAP = 0.046;   // air between the pegboard face and the hung PC case
+  var PC_DEPTH = 0.21;
+  var PC_FRONT = 0.019 + PC_WALL_GAP + PC_DEPTH;   // front glass, from the wall
+  var PC_DROP = 0.125;       // lower third of the case, hidden behind the screen
+  var DESK_MONITOR_Y = PC_FRONT + 0.018;           // keeps the screen in front of the case
 
   return {
     room: {
@@ -273,7 +283,7 @@ window.LAYOUT = (function () {
 
     // Furniture and equipment.
     items: [
-      // Work table against the top wall, two bolted halves (owner's decision).
+      // Work table against the top wall, three equal bolted parts (owner's decision).
       // Length, depth and height are the owner's. The frame details below are ESTIMATED:
       // 40x40 mm dark grey profile, 18 mm wooden top, leg and rail positions, back legs
       // in line with the front ones, low side and back rails (suggested against wobble),
@@ -283,7 +293,7 @@ window.LAYOUT = (function () {
         rotation: 0, estimated: false, showLeftGap: true,
         // The frame stays 2.5 cm in at the left and back so the cable duct can pass the legs.
         frameInset: { left: 0.025, back: 0.025 },
-        sections: 2, legs: [0, 1], crossRails: [0.5], sideRails: 'ends', backRail: true,
+        sections: 3, legs: [0, 1], crossRails: [0.5], sideRails: 'ends', backRail: true,
         lowRail: 0.15, profile: 0.04, topThickness: 0.018 },
 
       // Upstand on the table top along the top wall, so screws cannot fall behind the table.
@@ -293,20 +303,28 @@ window.LAYOUT = (function () {
         d: 0.018, h: 0.06, notches: [{ x: TEST_OUTLET_X, w: 0.04 }],
         walkThrough: true, quiet: true, estimated: true },
 
-      // Left half: one 3D printer and one desktop PC (what the shop has now). The room
-      // between them is kept free for a second printer. Sizes and places are estimated.
-      { id: 'printer-1', type: 'printer', label: '3D yazıcı', x: 0.35, y: 0.36,
-        elevation: TABLE_HEIGHT, w: 0.40, d: 0.40, h: 0.46, estimated: true },
-      { id: 'desktop-pc', type: 'pc', label: 'Masaüstü PC', x: 1.20, y: 0.36,
-        elevation: TABLE_HEIGHT, w: 0.22, d: 0.45, h: 0.45, estimated: true },
-      { id: 'desktop-monitor', type: 'monitor', mount: 'stand', label: 'Monitör', x: 1.68, y: 0.22,
-        elevation: TABLE_HEIGHT, w: 0.54, d: 0.18, h: 0.43, estimated: true, quiet: true },
-      { id: 'desktop-keyboard', type: 'keyboard', label: 'Klavye ve fare', x: 1.68, y: 0.56,
+      // Left part of the table: two identical 3D printers side by side. Sizes and places are estimated.
+      { id: 'printer-1', type: 'printer', label: '3D yazıcı 1', x: PRINTER_X, y: PRINTER_Y,
+        elevation: TABLE_HEIGHT, w: PRINTER_W, d: PRINTER_D, h: PRINTER_H, estimated: true },
+      { id: 'printer-2', type: 'printer', label: '3D yazıcı 2', x: PRINTER_X + PRINTER_W + PRINTER_GAP,
+        y: PRINTER_Y, elevation: TABLE_HEIGHT, w: PRINTER_W, d: PRINTER_D, h: PRINTER_H,
+        partColor: '#2fb24c', estimated: true },
+      // Aquarium case hung on the wall right behind and just above the monitor, on two hidden steel
+      // brackets through the pegboard. Its underside follows the monitor's top.
+      { id: 'desktop-pc', type: 'pc', glass: true, mount: 'wall', label: 'Masaüstü PC', x: DESK_X,
+        y: PC_FRONT - PC_DEPTH / 2, elevation: TABLE_HEIGHT + DESK_MONITOR_H - PC_DROP,
+        w: 0.34, d: PC_DEPTH, h: 0.38, wallGap: PC_WALL_GAP, cableDrop: DESK_MONITOR_H - PC_DROP,
+        shroud: PC_DROP,   // inside, the power supply cover fills the part hidden by the screen
+        walkThrough: true, estimated: true },
+      { id: 'desktop-monitor', type: 'monitor', mount: 'stand', label: 'Monitör', x: DESK_X, y: DESK_MONITOR_Y,
+        mountedOn: 'desktop-pc',   // only the screen stands in front of the hung case, no real overlap
+        elevation: TABLE_HEIGHT, w: 0.54, d: 0.18, h: DESK_MONITOR_H, estimated: true, quiet: true },
+      { id: 'desktop-keyboard', type: 'keyboard', label: 'Klavye ve fare', x: DESK_X, y: 0.53,
         elevation: TABLE_HEIGHT, w: 0.58, d: 0.17, h: 0.035, estimated: true, quiet: true },
       // Armrests (top about 0.69 m) have no real room under the frame: chair stays in front.
       // It is the only seat: the owner rolls along the table with it, so the strip in front of
       // the table (y 0.75 to 1.60) is kept free of anything else.
-      { id: 'gaming-chair', type: 'gaming-chair', label: 'Oyuncu koltuğu', x: 1.68, y: 1.15,
+      { id: 'gaming-chair', type: 'gaming-chair', label: 'Oyuncu koltuğu', x: DESK_X, y: 1.15,
         w: 0.68, d: 0.68, h: 1.28, rotation: 180, estimated: true },
 
       // Right half: PC building, repair and testing.
@@ -344,8 +362,8 @@ window.LAYOUT = (function () {
       { id: 'strip-printer', type: 'power-strip', label: '6\'lı priz – yazıcı', x: 0.50, y: 0.025,
         elevation: STRIP_LOW, w: 0.40, d: 0.05, h: 0.06, socket: { x: 0.82, height: DUCT_LOW },
         walkThrough: true, mountedOn: 'work-table', quiet: true, estimated: true },
-      { id: 'strip-pc', type: 'power-strip', label: '6\'lı priz – PC', x: 1.65, y: 0.025,
-        elevation: STRIP_LOW, w: 0.40, d: 0.05, h: 0.06, socket: { x: 1.97, height: DUCT_LOW },
+      { id: 'strip-pc', type: 'power-strip', label: '6\'lı priz – PC', x: 1.92, y: 0.025,   // right of the table's left joint legs
+        elevation: STRIP_LOW, w: 0.40, d: 0.05, h: 0.06, socket: { x: 2.24, height: DUCT_LOW },
         walkThrough: true, mountedOn: 'work-table', quiet: true, estimated: true },
       { id: 'strip-test', type: 'power-strip', label: '6\'lı priz – test (anahtarlı)', x: 2.85,
         y: 0.025, elevation: STRIP_TEST, w: 0.40, d: 0.05, h: 0.06, switch: true,

@@ -1091,7 +1091,7 @@
       });
       box(g, w, post, post, 0, h - post, -d * 0.1, COL.metal);
       box(g, w * 0.72, 0.012, d * 0.72, 0, base + h * 0.05, 0.02, '#53595c');
-      box(g, w * 0.2, h * 0.14, d * 0.2, 0, base + h * 0.062, 0.02, '#e0782f');   // part being printed
+      box(g, w * 0.2, h * 0.14, d * 0.2, 0, base + h * 0.062, 0.02, o.partColor || '#e0782f');   // part being printed
       box(g, w - post, post * 0.6, post * 0.6, 0, h * 0.55, -d * 0.04, COL.metal);
       box(g, w * 0.14, h * 0.1, d * 0.14, 0, h * 0.5, 0.02, COL.accent);
     },
@@ -1240,6 +1240,70 @@
         f.position.set(x, y, z);
         g.add(f);
         return f;
+      }
+      if (o.glass) {   // "aquarium" case: front (+z) and right end (+x) are glass, no post between them
+        var black = '#17191a', front = d / 2, back = -d / 2;
+        var lit = function (color) { return new THREE.MeshBasicMaterial({ color: color }); };
+        var soft = function (color) { return new THREE.MeshLambertMaterial({ color: color, emissive: color, emissiveIntensity: 0.45 }); };
+        var white = lit('#f2fbff'), cyan = lit('#5fe3e8');
+        box(g, w, 0.03, d, 0, 0, 0, black);                               // floor and roof
+        box(g, w, 0.025, d, 0, h - 0.025, 0, black);
+        box(g, 0.012, h - 0.055, d, -w / 2 + 0.006, 0.03, 0, black);      // closed left end
+        box(g, w - 0.012, h - 0.055, 0.008, 0.006, 0.03, back + 0.004, soft('#59646b'));
+        box(g, 0.012, h - 0.055, 0.012, -w / 2 + 0.006, 0.03, front - 0.006, black);
+        box(g, 0.012, h - 0.055, 0.012, w / 2 - 0.006, 0.03, back + 0.006, black);
+        // power supply cover (lower part), then mainboard, cooler, memory, graphics card and fans
+        var low = o.shroud > 0 ? o.shroud : h * 0.25, room = h - 0.025 - low;
+        box(g, w - 0.03, low - 0.03, d - 0.02, 0.005, 0.03, -0.004, '#2b2f33');
+        box(g, w * 0.5, 0.004, 0.004, 0.02, low - 0.008, front - 0.016, cyan, true);
+        box(g, w * 0.56, room - 0.02, 0.008, 0.025, low + 0.01, back + 0.012, soft('#24705a'), true);
+        box(g, 0.064, 0.064, 0.045, 0.0, low + room * 0.46, back + 0.038, '#c3c8cb');
+        fan(0.0, low + room * 0.46 + 0.032, back + 0.064, 0.027);
+        for (var r = 0; r < 4; r++) {
+          box(g, 0.008, room * 0.36, 0.028, 0.055 + r * 0.015, low + room * 0.44, back + 0.030, '#3a4046');
+          box(g, 0.008, 0.008, 0.028, 0.055 + r * 0.015, low + room * 0.80, back + 0.030, r % 2 ? cyan : white, true);
+        }
+        box(g, w * 0.62, 0.032, 0.095, 0.015, low + room * 0.13, back + 0.064, '#d9dde0');
+        box(g, w * 0.54, 0.007, 0.004, 0.015, low + room * 0.13 + 0.013, back + 0.113, cyan, true);
+        // two fans on the left end and one in the roof, with lit rings
+        var ringFan = function (x, y, z, radius, turnX, turnY) {
+          var f = fan(x, y, z, radius);
+          f.rotation.set(turnX, turnY, 0);
+          f.add(new THREE.Mesh(new THREE.TorusGeometry(radius * 1.08, 0.0035, 6, 24), cyan));
+        };
+        [0.27, 0.73].forEach(function (t) {
+          ringFan(-w / 2 + 0.028, low + room * t, 0.006, room * 0.19, 0, Math.PI / 2);
+        });
+        ringFan(0.065, h - 0.038, 0.006, 0.038, Math.PI / 2, 0);
+        box(g, w * 0.8, 0.005, 0.008, 0, h - 0.031, front - 0.016, white, true);
+        var pane = new THREE.MeshLambertMaterial({ color: '#cfe8ee', emissive: '#2b3b40',
+          transparent: true, opacity: 0.10, depthWrite: false });
+        box(g, w - 0.012, h - 0.055, 0.004, 0.006, 0.03, front - 0.002, pane, true);
+        box(g, 0.004, h - 0.055, d - 0.012, w / 2 - 0.002, 0.03, 0.006, pane, true);
+        box(g, 0.05, 0.004, 0.02, w / 2 - 0.06, h, front - 0.04, '#4aa39b', true);   // power button on top
+        if (o.mount === 'wall') {
+          var wallZ = back - (o.wallGap > 0 ? o.wallGap : 0.045), steel = '#101112';
+          [-1, 1].forEach(function (s) {   // flat arm under the case, plate down the wall behind the monitor
+            box(g, 0.022, 0.004, front - wallZ - 0.05, s * (w / 2 - 0.07), -0.004, (wallZ + front - 0.05) / 2, steel);
+            box(g, 0.022, 0.11, 0.006, s * (w / 2 - 0.07), -0.11, wallZ + 0.003, steel);
+          });
+          if (o.cableDrop > 0) box(g, 0.028, o.cableDrop, 0.014, 0, -o.cableDrop, back + 0.02, steel);
+          box(g, w - 0.04, 0.004, 0.004, 0, 0.004, front + 0.002, cyan, true);
+          // faint light trace on the wall below (a picture, not a light source)
+          var glow = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.6, 0.20), new THREE.MeshBasicMaterial({
+            map: canvasTexture(128, 64, function (c) {
+              c.translate(64, 32); c.scale(2, 1);
+              var fade = c.createRadialGradient(0, 0, 2, 0, 0, 30);
+              fade.addColorStop(0, 'rgba(255,255,255,1)');
+              fade.addColorStop(1, 'rgba(255,255,255,0)');
+              c.fillStyle = fade;
+              c.fillRect(-32, -32, 64, 64);
+            }), color: '#8ff0f2', transparent: true, opacity: 0.35, depthWrite: false,
+            blending: THREE.AdditiveBlending }));
+          glow.position.set(0, -0.02, wallZ + 0.008);
+          g.add(glow);
+        }
+        return;
       }
       if (o.lying && o.open) {   // on its side, the opening faces up
         box(g, w, t, d, 0, 0, 0, shell);
